@@ -1,0 +1,14 @@
+# Compiled binaries & build artifacts
+bin/
+dist/
+dag
+*.test
+*.out
+
+# Local scratch & editor files
+.dag-work.*
+*.bak
+*.bak-*
+.DS_Store
+.idea/
+.vscode/

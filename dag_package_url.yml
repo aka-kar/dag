@@ -1,0 +1,114 @@
+# GopiOS DAG Direct .deb Package Index
+# Maintained automatically by ./update-dag-deb-link.sh
+# Host this tiny YAML on GitHub Raw, GitHub Pages, or R2 (no proprietary binaries hosted).
+#
+# Usage:
+#   dag get google-chrome
+#   dag get claude-desktop
+#   dag list --available
+#   dag update
+
+packages:
+  antigravity:
+    name: Antigravity
+    version: 1.23.2-1776332190
+    url: https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev/pool/antigravity-debian/antigravity_1.23.2-1776332190_amd64_d29aa2e214aa69c5a7199fce43624422.deb
+    sha256: bdd5f32d26791c36640bd2f713f5ebd6e78fe429c3cc27a72668fda6ad6317a4
+    size: 153M
+    bin: antigravity
+    aliases: []
+    entrypoint: usr/share/antigravity/antigravity
+    wm_class: antigravity
+    description: Google Antigravity agentic IDE
+    updater: apt https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev antigravity-debian main antigravity
+
+  brave:
+    name: Brave Browser
+    version: 1.101.68
+    url: https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/brave-browser_1.101.68_amd64.deb
+    sha256: b42cd44a50005c4bae9779ce6376051336722da3de0672fb5260d9c472a0cb25
+    size: 153M
+    bin: brave
+    aliases: [brave-browser, brave-bin]
+    entrypoint: opt/brave.com/brave/brave-browser
+    wm_class: brave-browser
+    description: Privacy-focused Chromium web browser
+    updater: apt https://brave-browser-apt-release.s3.brave.com stable main brave-browser
+
+  claude-desktop:
+    name: Claude
+    version: 20.3155.2
+    url: https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_20.3155.2_amd64.deb
+    sha256: e99991bef3885b50237c0abd65259d2c501f1d4f86638efc708320f0e9dbcdd0
+    size: 182M
+    bin: claude-desktop
+    aliases: [claude]
+    entrypoint: usr/lib/claude-desktop/claude-desktop
+    wm_class: com.anthropic.Claude
+    description: Official Claude AI desktop app from Anthropic
+    updater: aur claude-desktop
+
+  discord:
+    name: Discord
+    version: 1.0.177
+    url: https://stable.dl2.discordapp.net/distro/app/stable/linux/x64/1.0.177/Discord.deb
+    sha256: ""
+    size: 4M
+    bin: discord
+    aliases: []
+    entrypoint: usr/share/discord/Discord
+    wm_class: discord
+    description: All-in-one voice, video, and text chat
+    updater: redirect https://discord.com/api/download?platform=linux&format=deb /([0-9]+\.[0-9]+\.[0-9]+)/
+
+  freedownloadmanager:
+    name: Free Download Manager
+    version: 6.38.0.7290
+    url: https://files2.freedownloadmanager.org/6/latest/freedownloadmanager.deb
+    sha256: 093b26baa932e43b498ec768dc0e6c2e9b1aee327d12007225b763b35c8c1c6a
+    size: 44M
+    bin: fdm
+    aliases: [freedownloadmanager]
+    entrypoint: opt/freedownloadmanager/fdm
+    wm_class: fdm
+    description: Powerful modern download accelerator and organizer
+    updater: aur freedownloadmanager
+
+  google-chrome:
+    name: Google Chrome
+    version: 159.0.8154.112-1
+    url: https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_amd64.deb
+    sha256: 41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84
+    size: 145M
+    bin: google-chrome
+    aliases: [google-chrome-stable, chrome]
+    entrypoint: opt/google/chrome/google-chrome
+    wm_class: google-chrome
+    description: Fast, secure web browser from Google
+    updater: apt https://dl.google.com/linux/chrome/deb stable main google-chrome-stable
+
+  obsidian:
+    name: Obsidian
+    version: 1.16.2
+    url: https://github.com/obsidianmd/obsidian-releases/releases/download/v1.16.2/obsidian_1.16.2_amd64.deb
+    sha256: e9423adc37eda5fd60abb335a4c3b5e008c204ec90dfb59b7ab68dc557bcaeaf
+    size: 103M
+    bin: obsidian
+    aliases: []
+    entrypoint: opt/Obsidian/obsidian
+    wm_class: obsidian
+    description: Private and flexible Markdown knowledge base
+    updater: github obsidianmd/obsidian-releases _amd64.deb
+
+  vscode:
+    name: Visual Studio Code
+    version: 1.151.1-1797643246
+    url: https://packages.microsoft.com/repos/code/pool/main/c/code/code_1.151.1-1797643246_amd64.deb
+    sha256: a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93
+    size: 251M
+    bin: code
+    aliases: [vscode, visual-studio-code]
+    entrypoint: usr/share/code/code
+    wm_class: Code
+    description: Code editing, redefined by Microsoft
+    updater: apt https://packages.microsoft.com/repos/code stable main code

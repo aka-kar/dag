@@ -1,0 +1,42 @@
+name: Update Direct .deb Package Links
+
+on:
+  schedule:
+    # Run daily at 06:00 UTC
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Optional space-separated package IDs to refresh (leave blank for all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  update-links:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Refresh dag_package_url.yml from upstream feeds
+        run: |
+          if [ -n "${{ github.event.inputs.packages }}" ]; then
+            ./update-dag-deb-link.sh ${{ github.event.inputs.packages }}
+          else
+            ./update-dag-deb-link.sh
+          fi
+
+      - name: Commit updated dag_package_url.yml if changed
+        run: |
+          if git diff --quiet dag_package_url.yml; then
+            echo "No link updates found."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dag_package_url.yml
+          git commit -m "chore(deb-index): refresh upstream .deb links ($(date -u +%Y-%m-%d))"
+          git push
