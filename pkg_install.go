@@ -17,8 +17,12 @@ import (
 )
 
 const (
-	DefaultDagCatalogURL  = "https://gopi-os.siliconpin.in/gopi-2-5/dag/"
-	DefaultDagDebIndexURL = "https://gopi-os.siliconpin.in/gopi-2-5/dag/dag_package_url.yml"
+	DefaultDagCatalogURL      = "https://gopi-os.siliconpin.in/gopi-2-5/dag/"
+	DefaultDagDebIndexURL     = "https://raw.githubusercontent.com/aka-kar/dag/master/dag_package_url.yml"
+	FallbackDagDebIndexURL    = "https://gopi-os.siliconpin.in/gopi-2-5/dag/dag_package_url.yml"
+	DagGitHubRepo             = "aka-kar/dag"
+	DagReleaseAssetName       = "dag-linux-amd64"
+	DagReleaseChecksumsName   = "SHA256SUMS.txt"
 )
 
 // DagDebEntry represents an entry from dag_package_url.yml (direct upstream .deb index).
@@ -1162,35 +1166,59 @@ func parseDagDebIndexYAML(data []byte) []DagDebEntry {
 	return entries
 }
 
+// normalizeDebIndexURL converts GitHub web blob URLs into raw.githubusercontent.com URLs.
+func normalizeDebIndexURL(u string) string {
+	u = strings.TrimSpace(u)
+	const ghPrefix = "https://github.com/"
+	if strings.HasPrefix(u, ghPrefix) && strings.Contains(u, "/blob/") {
+		rest := strings.TrimPrefix(u, ghPrefix)
+		rest = strings.Replace(rest, "/blob/", "/", 1)
+		return "https://raw.githubusercontent.com/" + rest
+	}
+	return u
+}
+
 func resolveDagDebIndexURL(cfg Config) string {
 	if env := strings.TrimSpace(os.Getenv("DAG_DEB_INDEX_URL")); env != "" {
-		return env
+		return normalizeDebIndexURL(env)
 	}
 	if strings.TrimSpace(cfg.DebIndexURL) != "" {
-		return strings.TrimSpace(cfg.DebIndexURL)
+		return normalizeDebIndexURL(cfg.DebIndexURL)
 	}
 	return DefaultDagDebIndexURL
 }
 
+func fetchURLBytes(src string) ([]byte, error) {
+	if strings.HasPrefix(src, "file://") {
+		return os.ReadFile(strings.TrimPrefix(src, "file://"))
+	}
+	if !isHTTPURL(src) {
+		return os.ReadFile(src)
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	req, err := http.NewRequest("GET", src, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "GopiOS-DAG/"+AppVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d fetching %s", resp.StatusCode, src)
+	}
+	return io.ReadAll(resp.Body)
+}
+
 func fetchDagDebIndex(cfg Config) ([]DagDebEntry, error) {
 	src := resolveDagDebIndexURL(cfg)
-	var data []byte
-	var err error
-	if strings.HasPrefix(src, "file://") {
-		data, err = os.ReadFile(strings.TrimPrefix(src, "file://"))
-	} else if !isHTTPURL(src) {
-		data, err = os.ReadFile(src)
-	} else {
-		client := &http.Client{Timeout: 10 * time.Second}
-		resp, reqErr := client.Get(src)
-		if reqErr != nil {
-			return nil, reqErr
+	data, err := fetchURLBytes(src)
+	if err != nil && src == DefaultDagDebIndexURL && FallbackDagDebIndexURL != "" {
+		if fbData, fbErr := fetchURLBytes(FallbackDagDebIndexURL); fbErr == nil {
+			data, err = fbData, nil
 		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("HTTP %d fetching %s", resp.StatusCode, src)
-		}
-		data, err = io.ReadAll(resp.Body)
 	}
 	if err != nil {
 		return nil, err
@@ -1588,7 +1616,180 @@ func listDagPkgsCLI(showAvailable bool) {
 	}
 }
 
-func updateDagPkgsCLI(target string) error {
+type githubReleaseInfo struct {
+	TagName string `json:"tag_name"`
+	Assets  []struct {
+		Name               string `json:"name"`
+		BrowserDownloadURL string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+func compareSemver(a, b string) int {
+	clean := func(v string) []int {
+		v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+		if idx := strings.IndexAny(v, "-+"); idx >= 0 {
+			v = v[:idx]
+		}
+		parts := strings.Split(v, ".")
+		nums := make([]int, 3)
+		for i := 0; i < len(parts) && i < 3; i++ {
+			n := 0
+			for _, r := range parts[i] {
+				if r >= '0' && r <= '9' {
+					n = n*10 + int(r-'0')
+				} else {
+					break
+				}
+			}
+			nums[i] = n
+		}
+		return nums
+	}
+	va, vb := clean(a), clean(b)
+	for i := 0; i < 3; i++ {
+		if va[i] > vb[i] {
+			return 1
+		}
+		if va[i] < vb[i] {
+			return -1
+		}
+	}
+	return 0
+}
+
+func selfUpdateDag(quietIfLatest bool) error {
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", DagGitHubRepo)
+	data, err := fetchURLBytes(apiURL)
+	if err != nil {
+		return fmt.Errorf("could not check GitHub releases (%s): %w", DagGitHubRepo, err)
+	}
+	var rel githubReleaseInfo
+	if err := json.Unmarshal(data, &rel); err != nil {
+		return fmt.Errorf("failed to parse GitHub release metadata: %w", err)
+	}
+	latestVer := strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
+	if latestVer == "" {
+		return fmt.Errorf("no release tag found on %s", DagGitHubRepo)
+	}
+	if compareSemver(latestVer, AppVersion) <= 0 {
+		if !quietIfLatest {
+			fmt.Printf("==> DAG binary is already up to date (v%s).\n", AppVersion)
+		}
+		return nil
+	}
+
+	var binURL, sumURL string
+	for _, asset := range rel.Assets {
+		switch asset.Name {
+		case DagReleaseAssetName:
+			binURL = asset.BrowserDownloadURL
+		case DagReleaseChecksumsName:
+			sumURL = asset.BrowserDownloadURL
+		}
+	}
+	if binURL == "" {
+		return fmt.Errorf("release %s does not include %s asset", rel.TagName, DagReleaseAssetName)
+	}
+
+	tmpDir, err := os.MkdirTemp("", "dag-selfupdate-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	newBin := filepath.Join(tmpDir, DagReleaseAssetName)
+	fmt.Printf("==> Updating DAG binary: v%s -> v%s (from github.com/%s)...\n", AppVersion, latestVer, DagGitHubRepo)
+	if err := downloadFileCLI(binURL, newBin); err != nil {
+		return err
+	}
+
+	if sumURL != "" {
+		if sumData, err := fetchURLBytes(sumURL); err == nil {
+			expected := ""
+			for _, line := range strings.Split(string(sumData), "\n") {
+				fields := strings.Fields(line)
+				if len(fields) >= 2 && (fields[1] == DagReleaseAssetName || strings.HasSuffix(fields[1], "/"+DagReleaseAssetName)) {
+					expected = fields[0]
+					break
+				}
+			}
+			if expected != "" {
+				fmt.Print("==> Verifying DAG binary SHA-256... ")
+				got, err := sha256OfFile(newBin)
+				if err != nil {
+					fmt.Println("ERROR")
+					return err
+				}
+				if !strings.EqualFold(got, expected) {
+					fmt.Println("MISMATCH")
+					return fmt.Errorf("SHA-256 mismatch for %s: expected %s, got %s", DagReleaseAssetName, expected, got)
+				}
+				fmt.Println("OK")
+			}
+		}
+	}
+
+	if err := os.Chmod(newBin, 0755); err != nil {
+		return err
+	}
+
+	exePath, _ := os.Executable()
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil && resolved != "" {
+		exePath = resolved
+	}
+
+	// 1. Try direct atomic replacement if current binary directory is writable
+	if exePath != "" {
+		testTmp := filepath.Join(filepath.Dir(exePath), fmt.Sprintf(".dag-update-%d.tmp", os.Getpid()))
+		if b, rErr := os.ReadFile(newBin); rErr == nil {
+			if wErr := os.WriteFile(testTmp, b, 0755); wErr == nil {
+				if renErr := os.Rename(testTmp, exePath); renErr == nil {
+					fmt.Printf("==> Updated DAG binary at %s to v%s!\n", exePath, latestVer)
+					return nil
+				}
+				_ = os.Remove(testTmp)
+			}
+		}
+
+		// 2. Try passwordless sudo to update system-wide binary cleanly
+		if err := exec.Command("sudo", "-n", "install", "-m", "755", newBin, exePath).Run(); err == nil {
+			fmt.Printf("==> Updated system DAG binary at %s to v%s!\n", exePath, latestVer)
+			return nil
+		}
+	}
+
+	// 3. Rootless fallback: install into ~/.local/bin/dag (which precedes /usr/bin in PATH on GopiOS)
+	_, binDir, _, _, _ := dagBaseDirs()
+	if err := os.MkdirAll(binDir, 0755); err != nil {
+		return err
+	}
+	userBin := filepath.Join(binDir, "dag")
+	userTmp := filepath.Join(binDir, fmt.Sprintf(".dag-update-%d.tmp", os.Getpid()))
+	b, err := os.ReadFile(newBin)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(userTmp, b, 0755); err != nil {
+		return err
+	}
+	if err := os.Rename(userTmp, userBin); err != nil {
+		_ = os.Remove(userTmp)
+		return err
+	}
+	fmt.Printf("==> Updated DAG binary rootlessly at %s to v%s!\n", userBin, latestVer)
+	return nil
+}
+
+func updateDagPkgsCLI(target string, skipSelf bool) error {
+	if strings.EqualFold(target, "self") || strings.EqualFold(target, "dag") {
+		return selfUpdateDag(false)
+	}
+	if target == "" && !skipSelf {
+		if err := selfUpdateDag(false); err != nil {
+			fmt.Fprintf(os.Stderr, "[WARNING] Skipping DAG binary self-update: %v\n", err)
+		}
+	}
+
 	installed, err := loadInstalledDagPkgs()
 	if err != nil {
 		return err

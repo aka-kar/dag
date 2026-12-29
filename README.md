@@ -1,12 +1,15 @@
 # DAG
 
-**DAG** (`v2.6.0`) is the standalone rootless application and package manager for **GopiOS** (and Arch-based Linux desktops). It installs official upstream `.deb` packages, `.pkg.tar.zst` archives, GopiOS rolling catalog apps, Nix developer toolchains, and AppImages without `sudo` or `pacman`.
+**DAG** (`v2.6.1`) is the standalone rootless application and package manager for **GopiOS** (and Arch-based Linux desktops). It installs official upstream `.deb` packages, `.pkg.tar.zst` archives, GopiOS rolling catalog apps, Nix developer toolchains, and AppImages without `sudo` or `pacman`.
 
 ---
 
 ## Features
 
+- **Self-Updating Binary (`dag update` / `dag self-update`)**:
+  - Automatically checks `https://api.github.com/repos/aka-kar/dag/releases/latest`, downloads `dag-linux-amd64`, verifies `SHA256SUMS.txt`, and replaces the binary cleanly (falling back rootlessly to `~/.local/bin/dag` if non-root).
 - **Direct Upstream `.deb` Index (`dag_package_url.yml`)**:
+  - Defaults to **`https://raw.githubusercontent.com/aka-kar/dag/master/dag_package_url.yml`** (with automatic R2 fallback, and auto-converts GitHub `blob/` URLs to raw).
   - `dag get google-chrome`, `dag get claude-desktop`, `dag get brave`, `dag get vscode`, `dag get antigravity`, `dag get discord`, `dag get obsidian`, `dag get freedownloadmanager`.
   - Downloads `.deb` archives straight from the official vendor servers (Google, Anthropic, Brave, Microsoft, Discord, Obsidian, FDM), verifies SHA-256 checksums, and installs rootlessly into `~/.local/opt/dag/<id>/`.
   - Kept fresh automatically by `./update-dag-deb-link.sh` and the daily GitHub Actions workflow (`.github/workflows/update-deb-links.yml`) — zero proprietary binaries stored in git.
@@ -68,14 +71,16 @@ dag -i ./app.deb
 dag install ./package.pkg.tar.zst
 dag install https://example.com/app.deb
 
-# List, update, and remove rootless DAG packages
+# List, update (self-updates DAG binary + all installed apps), and remove
 dag list --available
-dag update
+dag update                           # updates DAG binary from GitHub Releases + installed apps
+dag update --no-self                 # update installed apps only
+dag self-update                      # update DAG binary only
 dag remove google-chrome
 
-# Point DAG at your GitHub Raw dag_package_url.yml
-dag --set-deb-index "https://raw.githubusercontent.com/<user>/dag/main/dag_package_url.yml"
+# Check or override the dag_package_url.yml URL (defaults to aka-kar/dag master)
 dag --get-deb-index
+dag --set-deb-index "https://github.com/aka-kar/dag/blob/master/dag_package_url.yml"
 
 # Refresh upstream .deb links locally (or with --push to also upload to R2)
 ./update-dag-deb-link.sh

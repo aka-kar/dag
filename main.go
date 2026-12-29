@@ -23,7 +23,7 @@ var embeddedAssets embed.FS
 
 const (
 	AppTitle       = "DAG"
-	AppVersion     = "2.6.0"
+	AppVersion     = "2.6.1"
 	DefaultRepoURL = "https://gopios-packages-repo.siliconpin.in/gopi-2-5/appimage/"
 	ScriptsListURL = "https://apprepogopios.siliconpin.com/gopi/pkg/gopi-2-4/DAG/scripts.txt"
 	ScriptsBaseURL = "https://apprepogopios.siliconpin.com/gopi/pkg/gopi-2-4/DAG/apps/scripts/"
@@ -1618,8 +1618,9 @@ USAGE:
 COMMANDS:
     install, get, -i <target>   Install a local .deb / .pkg.tar.zst, URL, DAG catalog app, AppImage, or Nix tool
     remove, uninstall, -r <id>  Remove a rootless DAG-installed package
-    list, -l [--available]      List installed DAG packages (and available rolling catalog apps)
-    update [id]                 Update installed DAG catalog apps
+    list, -l [--available]      List installed DAG packages (and available apps from GitHub/R2)
+    update [id|--no-self]       Update DAG binary from GitHub Releases and all installed DAG apps
+    self-update                 Update only the DAG binary from GitHub Releases (aka-kar/dag)
     dev [subcommand]            Manage developer toolchains (Go, Node.js, Rust via Nix)
     apps                        Manage and download AppImages
     info                        Display system information overview
@@ -1770,10 +1771,21 @@ func main() {
 			return
 		case "update", "upgrade":
 			target := ""
-			if len(os.Args) > 2 {
-				target = os.Args[2]
+			skipSelf := false
+			for _, a := range os.Args[2:] {
+				if a == "--no-self" {
+					skipSelf = true
+				} else if target == "" {
+					target = a
+				}
 			}
-			if err := updateDagPkgsCLI(target); err != nil {
+			if err := updateDagPkgsCLI(target, skipSelf); err != nil {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+				os.Exit(1)
+			}
+			return
+		case "self-update":
+			if err := selfUpdateDag(false); err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 				os.Exit(1)
 			}
@@ -1835,7 +1847,7 @@ func main() {
 	}
 
 	if *setDebIndexFlag != "" {
-		newURL := strings.TrimSpace(*setDebIndexFlag)
+		newURL := normalizeDebIndexURL(strings.TrimSpace(*setDebIndexFlag))
 		if !strings.HasPrefix(newURL, "http://") && !strings.HasPrefix(newURL, "https://") && !strings.HasPrefix(newURL, "file://") {
 			fmt.Fprintln(os.Stderr, "Error: URL must begin with http://, https://, or file://")
 			os.Exit(1)
